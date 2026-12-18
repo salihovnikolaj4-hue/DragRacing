@@ -25,21 +25,17 @@ namespace NeedleEngine {
     bool IsStartActive();
     int CurrentShiftStage();
     void SetStartIndicator(int x, int y, int w, int h, const std::vector<COLORREF>& tpl);
-    bool HasStartIndicator();
     void InvalidateCalibration();
     void ResetROI();
     void ConfigureROI(int x, int y);
     void SetStartDelay(double value);
     void SetGearCount(int value);
     void SetThresholds(const std::array<double, 10>& values);
-    void SetPressDuration(double value);
     void SetShiftKey(int vk);
     void StartWorker();
     void StopWorker();
     bool StartShifting();
     void StopShifting();
     bool IsTracking();
-    std::wstring GetStatus();
     bool HasROI();
-    bool IsCalibrated();
 }

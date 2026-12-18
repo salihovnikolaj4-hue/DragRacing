@@ -11,7 +11,6 @@ static bool g_hostClosing = false;
 static unsigned g_readyModulesMask = 0;
 static bool g_hostShownOnce = false;
 static bool g_hostSettingsOpen = false;
-static int g_hostSettingsReturnModule = 0;
 static HWND g_hostHoveredButton = nullptr;
 // Sliding active segment for the three top-level module tabs.
 static constexpr UINT HOST_TIMER_TAB_ANIM = 9010;
@@ -49,9 +48,6 @@ static constexpr float HOST_TAB_SHAPE_W[4] = { 52.0f, 52.0f, 53.0f, 34.0f };
 static float HostTabAnimRaw() {
     if (!g_hostTabAnimStart) return 1.0f;
     return std::clamp(static_cast<float>(GetTickCount64() - g_hostTabAnimStart) / static_cast<float>(HOST_TAB_ANIM_MS), 0.0f, 1.0f);
-}
-static float HostTabAnimProgress() {
-    return UgLiquidEase(HostTabAnimRaw());
 }
 static int HostCurrentTabIndex() {
     return g_hostSettingsOpen ? 3 : std::clamp(g_activeModule.load(), 0, 2);
@@ -125,15 +121,10 @@ void HostSelectModule(int index) {
         HostInvalidateTabs();
     }
 }
-void HostCloseSettings() {
-    if (!g_hostSettingsOpen) return;
-    HostSelectModule(g_hostSettingsReturnModule);
-}
 static int g_hostSettingsHeight = 0;
 static void HostOpenSettings() {
     if (g_hostSettingsOpen) return;
     const int oldTab = HostCurrentTabIndex();
-    g_hostSettingsReturnModule = g_activeModule.load();
     g_hostSettingsOpen = true;
     g_activeModule.store(1);
     HWND gearPage = g_moduleWindows[1];

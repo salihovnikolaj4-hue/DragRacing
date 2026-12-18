@@ -946,8 +946,6 @@ Gdiplus::Color UgLerpColor(const Gdiplus::Color& a, const Gdiplus::Color& b, flo
     return Gdiplus::Color(mix(a.GetA(), b.GetA()), mix(a.GetR(), b.GetR()), mix(a.GetG(), b.GetG()), mix(a.GetB(), b.GetB()));
 }
 
-// Renders a window's WM_PAINT into an off-screen bitmap and copies only the invalid part to the screen.
-
 std::filesystem::path GetSharedConfigDirW() {
     // Resolve the configuration directory exactly once per process.
     // The old implementation re-tested writability on every call and could

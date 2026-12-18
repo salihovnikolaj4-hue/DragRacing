@@ -2,8 +2,6 @@
 #include <dxgi1_2.h>
 #include <d3d11.h>
 
-#pragma comment(lib, "d3d11.lib")
-#pragma comment(lib, "dxgi.lib")
 
 namespace NeedleEngine {
 // Needle Detector V15 Pro: Proven V12/V15 dial & needle detection + 240+ FPS fast capture + non-blocking shift pulse.
@@ -35,7 +33,6 @@ static bool g_ticksReady = false;
 static int g_shiftStage = 0;
 static bool g_stageArmed = false;
 static int g_thresholdCrossStreak = 0;
-static ULONGLONG g_trackingStartedAt = 0;
 static std::atomic<ULONGLONG> g_startDetectedAtMs{0};
 static std::atomic<int> g_shiftKeyVk{'D'};
 static ULONGLONG g_cycleCompleteAt = 0;
@@ -373,16 +370,25 @@ static bool FindDialGeometry() {
     double best = -1;
     int bx = ROI_W / 2, by = ROI_H / 2, br = 108;
     // Exact V15 search range shifted +10px for 270x270 center (135, 135), keeping radius 94..123
+    // The 72 sampling directions depend only on k: precompute them once with the very same
+    // expressions the loop used, so scores stay bit-identical while ~870k trig re-evaluations vanish.
+    double dirCos[72], dirSin[72];
+    int offX[72], offY[72];
+    for (int k = 0; k < 72; k++) {
+        const double a = (2.0 * PI * k) / 72.0;
+        dirCos[k] = cos(a);
+        dirSin[k] = sin(a);
+        offX[k] = (int)std::lround(2 * cos(a));
+        offY[k] = (int)std::lround(2 * sin(a));
+    }
     for (int cy = 106; cy <= 166; cy += 2) {
         for (int cx = 110; cx <= 160; cx += 2) {
             for (int radius = 94; radius <= 123; radius += 2) {
                 double score = 0;
                 for (int k = 0; k < 72; k++) {
-                    double a = (2.0 * PI * k) / 72.0;
-                    int x = (int)std::lround(cx + radius * cos(a));
-                    int y = (int)std::lround(cy + radius * sin(a));
-                    int ox = (int)std::lround(2 * cos(a)), oy = (int)std::lround(2 * sin(a));
-                    score += std::abs(lum(x + ox, y + oy) - lum(x - ox, y - oy));
+                    int x = (int)std::lround(cx + radius * dirCos[k]);
+                    int y = (int)std::lround(cy + radius * dirSin[k]);
+                    score += std::abs(lum(x + offX[k], y + offY[k]) - lum(x - offX[k], y - offY[k]));
                 }
                 if (score > best) { best = score; bx = cx; by = cy; br = radius; }
             }
@@ -439,10 +445,19 @@ static bool DetectMajorTicks() {
     int bestDir = 1;
     std::array<double, 23> bestAngles{};
 
+    // Hoisted out of the span loop: every pass fully rewrites the dp/take cells it
+    // reads (i = 1..22, j = 1..n; dp[i][0] stays NEG, dp[0][j] is reset each pass),
+    // so reusing the buffers is bit-identical to per-span allocation.
+    const double NEG = -1e30;
+    const int maxN = (int)peaks.size();
+    std::vector<std::vector<double>> dp(23, std::vector<double>(maxN + 1, NEG));
+    std::vector<std::vector<short>> take(23, std::vector<short>(maxN + 1, 0));
+    std::vector<Peak> ordered;
+    ordered.reserve(peaks.size());
+
     for (int dir : {-1, 1}) {
         for (double span = 220.0; span <= 310.0; span += 0.5) {
-            std::vector<Peak> ordered;
-            ordered.reserve(peaks.size());
+            ordered.clear();
             for (const auto& p : peaks) {
                 double pos = WrapPositive(dir * (p.angle - g_zeroAngle));
                 if (pos > 1.0 && pos < span + 7.0) ordered.push_back({pos, p.score});
@@ -452,9 +467,6 @@ static bool DetectMajorTicks() {
             const int n = (int)ordered.size();
             if (n < 22) continue;
 
-            const double NEG = -1e30;
-            std::vector<std::vector<double>> dp(23, std::vector<double>(n + 1, NEG));
-            std::vector<std::vector<short>> take(23, std::vector<short>(n + 1, 0));
             for (int j = 0; j <= n; j++) dp[0][j] = 0.0;
             for (int i = 1; i <= 22; i++) {
                 const double expected = span * i / 22.0;
@@ -1004,10 +1016,6 @@ void SetStartIndicator(int x, int y, int w, int h, const std::vector<COLORREF>& 
     g_cycleCompleteAt = 0;
 }
 
-bool HasStartIndicator() {
-    std::lock_guard<std::mutex> lock(g_dataMutex);
-    return g_startConfigured.load(std::memory_order_relaxed);
-}
 
 void InvalidateCalibration() {
     std::lock_guard<std::mutex> lock(g_dataMutex);
@@ -1054,10 +1062,6 @@ void SetThresholds(const std::array<double, 10>& values) {
     std::lock_guard<std::mutex> lock(g_dataMutex);
     g_thresholds = values;
 }
-void SetPressDuration(double value) {
-    std::lock_guard<std::mutex> lock(g_dataMutex);
-    g_pressDurationMs = std::clamp(value, 1.0, 5000.0);
-}
 void SetShiftKey(int vk) {
     g_shiftKeyVk.store(vk, std::memory_order_relaxed);
 }
@@ -1086,7 +1090,6 @@ bool StartShifting() {
     g_startWasDetected.store(detectedNow, std::memory_order_relaxed);
     LARGE_INTEGER qpc{}; QueryPerformanceCounter(&qpc); static LARGE_INTEGER freq{}; if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
     const ULONGLONG nowMs = (ULONGLONG)((qpc.QuadPart * 1000) / freq.QuadPart);
-    g_trackingStartedAt = nowMs;
     if (detectedNow) {
         if (g_startDetectedAtMs.load(std::memory_order_relaxed) == 0)
             g_startDetectedAtMs.store(nowMs, std::memory_order_relaxed);
@@ -1118,19 +1121,11 @@ bool IsTracking() {
     return g_tracking;
 }
 
-std::wstring GetStatus() {
-    std::lock_guard<std::mutex> lock(g_statusMutex);
-    return g_statusText;
-}
 
 bool HasROI() {
     std::lock_guard<std::mutex> lock(g_dataMutex);
     return g_haveROI;
 }
 
-bool IsCalibrated() {
-    std::lock_guard<std::mutex> lock(g_dataMutex);
-    return g_rpmReady;
-}
 
 } // namespace NeedleEngine
