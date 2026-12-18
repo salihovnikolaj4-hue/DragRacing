@@ -13,15 +13,12 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
-#include <objbase.h>
 #include <propidl.h>
 #include <gdiplus.h>
 #include <uxtheme.h>
 #include <mmsystem.h>
 #include <commctrl.h>
 #include <dwmapi.h>
-#include <shlwapi.h>
-#include <intrin.h>
 #include <immintrin.h>
 
 #include <string>
@@ -29,7 +26,6 @@
 #include <thread>
 #include <atomic>
 #include <memory>
-#include <functional>
 #include <cwchar>
 #include <fstream>
 #include <sstream>
@@ -41,9 +37,7 @@
 #include <cmath>
 #include <array>
 #include <cstdint>
-#include <cwctype>
 #include <filesystem>
-#include <iterator>
 #include <mutex>
 #include <utility>
 #include <stdexcept>
@@ -52,13 +46,6 @@
 #include <set>
 #include <random>
 
-#pragma comment(lib, "gdiplus.lib")
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "shlwapi.lib")
-#pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "dwmapi.lib")
-#pragma comment(lib, "uxtheme.lib")
 
 // =============================================================================
 // Общие константы главного окна и сообщений между модулями
@@ -93,7 +80,6 @@ void HostBeginDrag();
 // Реализованы в main.cpp
 void UgSetTheme(bool dark);
 void HostSelectModule(int index);
-void HostCloseSettings();
 
 // =============================================================================
 // Вспомогательные функции UI и разметки
@@ -145,11 +131,9 @@ void UgSaveThemeToDisk(bool dark);
 
 #define UG_CLR_CARD     (g_ugTheme.card)
 #define UG_CLR_FIELD    (g_ugTheme.field)
-#define UG_CLR_BORDER   (g_ugTheme.border)
 #define UG_CLR_MUTED    (g_ugTheme.muted)
 #define CLR_BG          (g_ugTheme.bg)
 #define CLR_EDIT_BG     (g_ugTheme.field)
-#define CLR_BORDER      (g_ugTheme.border)
 #define CLR_TEXT        (g_ugTheme.text)
 #define CLR_TEXT_MUTED  (g_ugTheme.muted)
 #define CLR_BTN_TEXT    (g_ugTheme.text)
@@ -191,6 +175,7 @@ void UgDrawCaption(Gdiplus::Graphics& g, int x, int y, const wchar_t* text);
 void UgDrawUnit(Gdiplus::Graphics& g, int fieldX, int fieldY, int fieldW, const wchar_t* text);
 Gdiplus::Color UgLerpColor(const Gdiplus::Color& a, const Gdiplus::Color& b, float t);
 
+// Renders a window's WM_PAINT into an off-screen bitmap and copies only the invalid part to the screen.
 template <class Fn>
 void UgPaintBuffered(HWND hwnd, Fn&& draw) {
     PAINTSTRUCT ps{};
@@ -213,6 +198,25 @@ void UgPaintBuffered(HWND hwnd, Fn&& draw) {
     if (bmp) DeleteObject(bmp);
     if (mem) DeleteDC(mem);
     EndPaint(hwnd, &ps);
+}
+
+// =============================================================================
+// Общие конвертеры UTF-8 <-> wide, используемые всеми модулями
+// =============================================================================
+inline std::string W2S(const std::wstring& w) {
+    if (w.empty()) return std::string();
+    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), NULL, 0, NULL, NULL);
+    std::string res(sz, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &res[0], sz, NULL, NULL);
+    return res;
+}
+
+inline std::wstring S2W(const std::string& s) {
+    if (s.empty()) return std::wstring();
+    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0);
+    std::wstring res(sz, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &res[0], sz);
+    return res;
 }
 
 // =============================================================================

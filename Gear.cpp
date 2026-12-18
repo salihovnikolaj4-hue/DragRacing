@@ -6,28 +6,17 @@
 namespace GearModule {
 
 // Forward declarations used by the Needle profile persistence/UI.
-std::string W2S(const std::wstring& w);
-std::wstring S2W(const std::string& s);
 std::wstring NormalizeClassSortString(const std::wstring& s);
 bool CompareClassPresetsW(const std::wstring& a, const std::wstring& b);
 
 
 
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "gdi32.lib")
-#pragma comment(lib, "advapi32.lib")
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "gdiplus.lib")
-#pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "uxtheme.lib")
 
 #ifndef GR_WDA_EXCLUDEFROMCAPTURE
 #define GR_WDA_EXCLUDEFROMCAPTURE 0x00000011
 #endif
 
 #define GR_MAX_GEARS 10
-#define GR_ID_BTN_RUN 100
 #define GR_ID_BTN_BIND 101
 #define GR_ID_BTN_BIND_HIDE 110
 #define GR_ID_BTN_PICK 102
@@ -43,7 +32,6 @@ bool CompareClassPresetsW(const std::wstring& a, const std::wstring& b);
 #define GR_ID_EDT_STUCK_TIMEOUT 115
 #define GR_ID_EDT_KEY_HOLD 116
 #define GR_ID_EDT_START_DELAY 125
-#define GR_ID_BTN_QUICK_EDIT 126
 #define GR_ID_BTN_BIND_QUICK_EDIT 127
 #define GR_ID_BTN_BIND_GEAR_SHIFT 1260
 #define GR_ID_BTN_CLOSE 128
@@ -89,7 +77,6 @@ bool CompareClassPresetsW(const std::wstring& a, const std::wstring& b);
 #define GR_ID_BTN_COPY_PRESET 1410
 #define GR_ID_BTN_PASTE_PRESET 1411
 
-#define GR_ID_GEAR_CHK_BASE 200
 #define GR_ID_GEAR_EDT_BASE 300
 #define GR_ID_GEAR_UP_BASE 400
 #define GR_ID_GEAR_DN_BASE 500
@@ -201,7 +188,6 @@ static void StartGearUiAnimation(HWND wnd) {
         if (cell) InvalidateRect(cell, nullptr, FALSE);
 }
 bool g_NeedleCreating = false, g_NeedleRenaming = false, g_NeedleDeleting = false;
-bool g_NeedlePickROI = false, g_NeedlePickStart = false;
 int g_NeedleSelectionMode = 0; // 1 tachometer ROI, 2 start indicator
 struct NeedleGearPreset {
     std::wstring name = L"Default";
@@ -809,18 +795,6 @@ void ApplyArrowStep(int ctlId, int ticksHeld);
 void StopArrowHold();
 void StartSnippingOverlay();
 
-Gdiplus::GraphicsPath* CreateRoundRectPath(float x, float y, float width, float height, float radius) {
-    Gdiplus::GraphicsPath* path = new Gdiplus::GraphicsPath();
-    float d = radius * 2.0f;
-    if (d > width) d = width;
-    if (d > height) d = height;
-    path->AddArc(x, y, d, d, 180.0f, 90.0f);
-    path->AddArc(x + width - d, y, d, d, 270.0f, 90.0f);
-    path->AddArc(x + width - d, y + height - d, d, d, 0.0f, 90.0f);
-    path->AddArc(x, y + height - d, d, d, 90.0f, 90.0f);
-    path->CloseFigure();
-    return path;
-}
 
 double GetDefaultGearDelay(int gearIndex) {
     switch (gearIndex) {
@@ -1053,7 +1027,7 @@ void DrawCustomComboBox(HWND hWnd, HDC hdc) {
     g.FillRectangle(&bgBrush, 0, 0, w, h);
 
     const int pillH = std::min(h, UgUi::RowH);
-    Gdiplus::GraphicsPath* path = CreateRoundRectPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
+    Gdiplus::GraphicsPath* path = UgRoundPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
     Gdiplus::SolidBrush editBrush(Gdiplus::Color(255, GetRValue(CLR_EDIT_BG), GetGValue(CLR_EDIT_BG), GetBValue(CLR_EDIT_BG)));
     g.FillPath(&editBrush, path);
     delete path;
@@ -1162,21 +1136,6 @@ std::string FormatDouble(double v) {
     return s;
 }
 
-std::string W2S(const std::wstring& w) {
-    if (w.empty()) return std::string();
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), NULL, 0, NULL, NULL);
-    std::string res(sz, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &res[0], sz, NULL, NULL);
-    return res;
-}
-
-std::wstring S2W(const std::string& s) {
-    if (s.empty()) return std::wstring();
-    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0);
-    std::wstring res(sz, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &res[0], sz);
-    return res;
-}
 
 bool SaveStartTemplateBm() {
     EnsureGearConfigFilesMigratedA();
@@ -3252,10 +3211,6 @@ static void UpdateNeedleUI() {
 
 void UpdateUIValues();
 
-void UpdateGearRowsLayout() {
-    if (g_InSettings || !hMainWnd) return;
-    UpdateUIValues();
-}
 
 
 void UpdateUIValues() {
@@ -3584,7 +3539,7 @@ static void DrawGdiplusButtonImpl(LPDRAWITEMSTRUCT lpdis) {
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
 
-        Gdiplus::GraphicsPath* path = CreateRoundRectPath(1.0f, 1.0f, (float)w - 2.0f, (float)h - 2.0f, radius);
+        Gdiplus::GraphicsPath* path = UgRoundPath(1.0f, 1.0f, (float)w - 2.0f, (float)h - 2.0f, radius);
 
         const bool isGearModeTab = (lpdis->hwndItem == hBtnGearMode || lpdis->hwndItem == hBtnGearModeNeedle);
         const bool isActiveModeButton =
@@ -3614,7 +3569,7 @@ static void DrawGdiplusButtonImpl(LPDRAWITEMSTRUCT lpdis) {
             // rectangle, not a capsule. The 1 px inset and 5 px radius match
             // the normal hover path above exactly.
             std::unique_ptr<Gdiplus::GraphicsPath> indicator(
-                CreateRoundRectPath(localX + 1.0f, 1.0f, static_cast<float>(w) - 2.0f, 22.0f, radius));
+                UgRoundPath(localX + 1.0f, 1.0f, static_cast<float>(w) - 2.0f, 22.0f, radius));
             Gdiplus::SolidBrush active(g_ugTheme.soft);
             g.FillPath(&active, indicator.get());
             if (!isActiveModeButton && (isHovered || isPressed)) {
@@ -4216,7 +4171,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         LPDRAWITEMSTRUCT lpdis = (LPDRAWITEMSTRUCT)lParam;
         for (int gi = 0; gi < GR_MAX_GEARS; ++gi) {
             if (lpdis->hwndItem == hGearLbl[gi]) {
-                const int w = lpdis->rcItem.right - lpdis->rcItem.left;
                 const int h = lpdis->rcItem.bottom - lpdis->rcItem.top;
                 HBRUSH bg = CreateSolidBrush(UG_CLR_CARD);
                 FillRect(lpdis->hDC, &lpdis->rcItem, bg);
@@ -4427,15 +4381,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         Gdiplus::SolidBrush bgBrush(Gdiplus::Color(255, GetRValue(CLR_BG), GetGValue(CLR_BG), GetBValue(CLR_BG)));
             g.FillRectangle(&bgBrush, 0, 0, rc.right, rc.bottom);
 
-        Gdiplus::SolidBrush editBoxBrush(Gdiplus::Color(255, GetRValue(CLR_EDIT_BG), GetGValue(CLR_EDIT_BG), GetBValue(CLR_EDIT_BG)));
-        Gdiplus::Pen editBoxPen(Gdiplus::Color(255, GetRValue(CLR_BORDER), GetGValue(CLR_BORDER), GetBValue(CLR_BORDER)), 1.0f);
-
-        auto DrawBox = [&](float bx, float by, float bw, float bh) {
-            Gdiplus::GraphicsPath* bp = CreateRoundRectPath(bx + 1.0f, by + 1.0f, bw - 2.0f, bh - 2.0f, 5.0f);
-            g.FillPath(&editBoxBrush, bp);
-            g.DrawPath(&editBoxPen, bp);
-            delete bp;
-        };
 
         if (!g_InSettings) {
             // Unified status pill (matching WARM & CLICK) + unified 124x30 Needle/Lamp switch

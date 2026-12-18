@@ -3,14 +3,6 @@
 namespace ClickerModule {
 // Автокликер.cpp
 // Compile with: g++ -std=c++20 -O3 -flto=auto -march=native -s -mwindows "Автокликер.cpp" -o "Автокликер.exe" -luser32 -lgdi32 -ladvapi32 -lwinmm -lshell32 -lgdiplus -lole32 -luxtheme -static
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "gdi32.lib")
-#pragma comment(lib, "advapi32.lib")
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "gdiplus.lib")
-#pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "uxtheme.lib")
 
 #ifndef CK_WDA_EXCLUDEFROMCAPTURE
 #define CK_WDA_EXCLUDEFROMCAPTURE 0x00000011
@@ -26,7 +18,6 @@ const DWORD WND_EX_STYLE = 0;
 #define CK_WM_USER_TOGGLE_ENGINE   (WM_USER + 2)
 #define CK_WM_USER_TOGGLE_VIS      (WM_USER + 3)
 #define CK_WM_USER_SAVE_CONFIG     (WM_USER + 4)
-#define CK_WM_USER_UPDATE_STATUS   (WM_USER + 5)
 
 
 #define CK_ID_BTN_CLOSE         10
@@ -99,9 +90,8 @@ HWND g_hCombo, g_hBtnAddP, g_hBtnDelP, g_hBtnRenP;
 HWND g_hEditRen, g_hStaticDelPrompt;
 HWND g_hBtnOkAction, g_hBtnCancelAction;
 
-HWND g_hLblShowHide, g_hValShowHide, g_hBtnShowHide;
-HWND g_hLblEngine, g_hValEngine, g_hBtnEngine;
-HWND g_hLblRule, g_hBtnAddRule;
+HWND g_hLblShowHide, g_hBtnShowHide;
+HWND g_hLblEngine, g_hBtnEngine;
 
 std::vector<HWND> g_ruleUIControls;
 
@@ -139,29 +129,12 @@ std::wstring FormatDouble(double v);
 std::string FormatDoubleA(double v);
 void SyncUItoData();
 bool IsEditFocused();
-std::string W2S(const std::wstring& w);
-std::wstring S2W(const std::string& s);
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 
 void ApplyStealth(HWND hwnd) {
     if (hwnd) ApplyCaptureAffinity(hwnd);
 }
 
-std::string W2S(const std::wstring& w) {
-    if (w.empty()) return std::string();
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), NULL, 0, NULL, NULL);
-    std::string res(sz, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &res[0], sz, NULL, NULL);
-    return res;
-}
-
-std::wstring S2W(const std::string& s) {
-    if (s.empty()) return std::wstring();
-    int sz = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0);
-    std::wstring res(sz, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &res[0], sz);
-    return res;
-}
 
 std::wstring FormatDouble(double v) {
     wchar_t buf[64];
@@ -713,18 +686,6 @@ bool IsAdmin() {
 }
 
 // ======================== GDI+ Custom UI Helpers ========================
-Gdiplus::GraphicsPath* CreateRoundRectPath(float x, float y, float width, float height, float radius) {
-    Gdiplus::GraphicsPath* path = new Gdiplus::GraphicsPath();
-    float d = radius * 2.0f;
-    if (d > width) d = width;
-    if (d > height) d = height;
-    path->AddArc(x, y, d, d, 180.0f, 90.0f);
-    path->AddArc(x + width - d, y, d, d, 270.0f, 90.0f);
-    path->AddArc(x + width - d, y + height - d, d, d, 0.0f, 90.0f);
-    path->AddArc(x, y + height - d, d, d, 90.0f, 90.0f);
-    path->CloseFigure();
-    return path;
-}
 
 void DrawGdiplusButton(LPDRAWITEMSTRUCT lpdis) {
     HDC hdc = lpdis->hDC;
@@ -854,7 +815,7 @@ void DrawCustomComboBox(HWND hWnd, HDC hdc) {
     g.FillRectangle(&bgBrush, 0, 0, w, h);
 
     const int pillH = std::min(h, UgUi::RowH);
-    Gdiplus::GraphicsPath* path = CreateRoundRectPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
+    Gdiplus::GraphicsPath* path = UgRoundPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
     Gdiplus::SolidBrush editBrush(Gdiplus::Color(255, GetRValue(CLR_EDIT_BG), GetGValue(CLR_EDIT_BG), GetBValue(CLR_EDIT_BG)));
     g.FillPath(&editBrush, path);
     delete path;
@@ -1405,18 +1366,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
             // Row 2: Show/Hide line
             g_hLblShowHide = CreateWindowW(L"STATIC", L"Show/Hide [None]", WS_CHILD | SS_LEFT | SS_CENTERIMAGE, 20, 92, 160, 24, hwnd, NULL, NULL, NULL);
-            g_hValShowHide = CreateWindowW(L"STATIC", L"", WS_CHILD | SS_CENTERIMAGE, 92, 92, 60, 24, hwnd, NULL, NULL, NULL);
             g_hBtnShowHide = CreateWindowW(L"BUTTON", L"Bind", WS_CHILD | BS_OWNERDRAW, 202, 92, 60, 24, hwnd, (HMENU)CK_ID_BTN_SHOWHIDE, NULL, NULL);
 
             // Row 3: Engine line
             g_hLblEngine = CreateWindowW(L"STATIC", L"Engine [F6]", WS_CHILD | SS_LEFT | SS_CENTERIMAGE, 20, 122, 160, 24, hwnd, NULL, NULL, NULL);
             if (g_hHotkeyFont) SendMessageW(g_hLblEngine, WM_SETFONT, reinterpret_cast<WPARAM>(g_hHotkeyFont), FALSE);
-            g_hValEngine = CreateWindowW(L"STATIC", L"", WS_CHILD | SS_CENTERIMAGE, 92, 122, 60, 24, hwnd, NULL, NULL, NULL);
             g_hBtnEngine = CreateWindowW(L"BUTTON", L"Bind", WS_CHILD | BS_OWNERDRAW, 202, 122, 60, 24, hwnd, (HMENU)CK_ID_BTN_ENGINE, NULL, NULL);
 
-            // Row 4: "Rules:" and "+" button
-            g_hLblRule = CreateWindowW(L"STATIC", L"Rules:", WS_CHILD | SS_CENTERIMAGE, 26, 92, 45, 24, hwnd, NULL, NULL, NULL);
-            g_hBtnAddRule = CreateWindowW(L"BUTTON", L"+ Add rule", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 187, 171, 100, 32, hwnd, (HMENU)CK_ID_BTN_ADD_RULE, NULL, NULL);
+            // Row 4: "+ Add rule" button (wired through CK_ID_BTN_ADD_RULE)
+            CreateWindowW(L"BUTTON", L"+ Add rule", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 187, 171, 100, 32, hwnd, (HMENU)CK_ID_BTN_ADD_RULE, NULL, NULL);
 
             g_OldButtonProc = (WNDPROC)GetWindowLongPtrW(g_hBtnClose, GWLP_WNDPROC);
             EnumChildWindows(hwnd, [](HWND child, LPARAM param) -> BOOL {
@@ -1845,12 +1803,6 @@ int WINAPI ModuleMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
     wc.lpszClassName = L"AutoClickerClass";
     RegisterClassW(&wc);
 
-    int screenW = GetSystemMetrics(SM_CXSCREEN);
-    int screenH = GetSystemMetrics(SM_CYSCREEN);
-    int spawnX = (screenW / 4) - (280 / 2);
-    int spawnY = (screenH / 4) - (350 / 2);
-    if (spawnX < 10) spawnX = 10;
-    if (spawnY < 10) spawnY = 10;
 
     g_hwndMain = CreateWindowExW(WND_EX_STYLE, wc.lpszClassName, L"",
         WND_STYLE, 0, HOST_BAR_H, HOST_W, 350,

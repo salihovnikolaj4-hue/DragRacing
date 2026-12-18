@@ -14,16 +14,6 @@ namespace WarmUpModule {
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #pragma comment(linker, "/manifestUAC:\"level='requireAdministrator' uiAccess='false'\"")
 
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "gdi32.lib")
-#pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "advapi32.lib")
-#pragma comment(lib, "dwmapi.lib")
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "gdiplus.lib")
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "shlwapi.lib")
-#pragma comment(lib, "uxtheme.lib")
 
 using namespace Gdiplus;
 
@@ -37,13 +27,10 @@ namespace app {
 // Constants / Colors & IDs
 // -----------------------------------------------------------------------------
 constexpr wchar_t kMainClass[]   = L"StealthMacroStudio.Main";
-constexpr wchar_t kEditorClass[] = L"StealthMacroStudio.Editor";
 
 
 const DWORD WND_STYLE    = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
 const DWORD WND_EX_STYLE = 0;
-const DWORD EDITOR_WND_STYLE = WS_POPUP | WS_MINIMIZEBOX;
-const DWORD EDITOR_WND_EX_STYLE = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
 
 constexpr int MAIN_W = 320;
 constexpr int MAIN_H = 260;
@@ -102,7 +89,6 @@ struct PlaybackSession {
 struct EditorState {
     HWND hwnd = nullptr;
     HWND edit = nullptr;
-    HWND btnSave = nullptr;
     HWND btnClose = nullptr;
     size_t presetIndex = 0;
     bool finished = false;
@@ -142,8 +128,6 @@ constexpr int WARM_EDITOR_TEXT_TOP = 195;
 constexpr int WARM_EDITOR_TEXT_HEIGHT = 192;
 constexpr int WARM_EDITOR_TEXT_LEFT = 33;
 constexpr int WARM_EDITOR_TEXT_WIDTH = 254;
-constexpr int WARM_EDITOR_PANEL_TOP = 154;   // top of the "Macro" card, which grows while editing
-constexpr int WARM_EDITOR_PANEL_BOTTOM = WARM_EDITOR_TEXT_TOP + WARM_EDITOR_TEXT_HEIGHT + 5;
 
 HWND g_lblRecord = nullptr;
 HWND g_lblPlay = nullptr;
@@ -261,18 +245,6 @@ bool SaveConfig();
 // -----------------------------------------------------------------------------
 // GDI+ Graphics Path Helper
 // -----------------------------------------------------------------------------
-GraphicsPath* CreateRoundRectPath(float x, float y, float width, float height, float radius) {
-    GraphicsPath* path = new GraphicsPath();
-    float d = radius * 2.0f;
-    if (d > width) d = width;
-    if (d > height) d = height;
-    path->AddArc(x, y, d, d, 180.0f, 90.0f);
-    path->AddArc(x + width - d, y, d, d, 270.0f, 90.0f);
-    path->AddArc(x + width - d, y + height - d, d, d, 0.0f, 90.0f);
-    path->AddArc(x, y + height - d, d, d, 90.0f, 90.0f);
-    path->CloseFigure();
-    return path;
-}
 
 // -----------------------------------------------------------------------------
 // Subclassing & Custom Controls (Buttons, ComboBox, Edit)
@@ -333,7 +305,7 @@ void DrawCustomComboBox(HWND hWnd, HDC hdc) {
     g.FillRectangle(&bgBrush, 0, 0, w, h);
 
     const int pillH = std::min(h, UgUi::RowH);
-    GraphicsPath* path = CreateRoundRectPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
+    GraphicsPath* path = UgRoundPath(0.0f, 0.0f, (float)w, (float)pillH, 7.0f);
     SolidBrush editBrush(Color(255, GetRValue(CLR_EDIT_BG), GetGValue(CLR_EDIT_BG), GetBValue(CLR_EDIT_BG)));
     g.FillPath(&editBrush, path);
     delete path;
@@ -1928,12 +1900,6 @@ void RefreshMainText() {
 // -----------------------------------------------------------------------------
 // Editor dialog
 // -----------------------------------------------------------------------------
-void CenterChild(HWND hwnd, HWND parent, int width, int height) {
-    RECT pr{}; GetWindowRect(parent, &pr);
-    int x = pr.left + ((pr.right - pr.left) - width) / 2;
-    int y = pr.top + ((pr.bottom - pr.top) - height) / 2;
-    SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_SHOWWINDOW);
-}
 
 LRESULT CALLBACK EditorWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* state = reinterpret_cast<EditorState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -1978,9 +1944,9 @@ LRESULT CALLBACK EditorWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(state->edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(EditSubclassProc));
             SendMessageW(state->edit, WM_SETFONT, reinterpret_cast<WPARAM>(state->font), FALSE);
 
-            state->btnSave = CreateWindowW(L"BUTTON", L"Save", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                                           388, 318, 80, 26, hwnd,
-                                           reinterpret_cast<HMENU>(ID_EDITOR_SAVE), g_hInst, nullptr);
+            CreateWindowW(L"BUTTON", L"Save", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                          388, 318, 80, 26, hwnd,
+                          reinterpret_cast<HMENU>(ID_EDITOR_SAVE), g_hInst, nullptr);
 
             EnumChildWindows(hwnd, [](HWND child, LPARAM param) -> BOOL {
                 char cls[32] = { 0 };
@@ -2035,7 +2001,7 @@ LRESULT CALLBACK EditorWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SelectObject(hdc, oldF);
 
             SolidBrush editBoxBrush(Color(255, GetRValue(CLR_EDIT_BG), GetGValue(CLR_EDIT_BG), GetBValue(CLR_EDIT_BG)));
-            GraphicsPath* bp = CreateRoundRectPath(14.0f, 50.0f, static_cast<float>(rc.right - 28), static_cast<float>(rc.bottom - 98), 8.0f);
+            GraphicsPath* bp = UgRoundPath(14.0f, 50.0f, static_cast<float>(rc.right - 28), static_cast<float>(rc.bottom - 98), 8.0f);
             g.FillPath(&editBoxBrush, bp);
             delete bp;
 
@@ -2242,12 +2208,6 @@ bool EditActivePreset() {
     return true;
 }
 
-void RevealMainWindow(HWND hwnd) {
-    if (!hwnd) return;
-    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    UpdateWindow(hwnd);
-}
 
 // -----------------------------------------------------------------------------
 // Main window
@@ -2809,10 +2769,6 @@ int WINAPI AppMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         return 1;
     }
 
-    int screenW = GetSystemMetrics(SM_CXSCREEN);
-    int screenH = GetSystemMetrics(SM_CYSCREEN);
-    int spawnX = std::max(10, (screenW - MAIN_W) / 2);
-    int spawnY = std::max(10, (screenH - MAIN_H) / 2);
 
     g_main = CreateWindowExW(WND_EX_STYLE,
                              kMainClass, L"",
